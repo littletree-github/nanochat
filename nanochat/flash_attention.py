@@ -13,6 +13,7 @@ Usage (drop-in replacement for FA3):
     # Inference (with KV cache)
     y = flash_attn.flash_attn_with_kvcache(q, k_cache, v_cache, k=k, v=v, ...)
 """
+import os
 import torch
 import torch.nn.functional as F
 
@@ -25,6 +26,17 @@ try:
     HAS_FLEX_ATTN = True
 except ImportError:
     HAS_FLEX_ATTN = False
+
+HAS_COMPILED_FLEX_ATTN = False
+_compile_flex_attention = os.environ.get("NANOCHAT_COMPILE_FLEX_ATTENTION", "1") != "0"
+if HAS_FLEX_ATTN and _compile_flex_attention and hasattr(torch, "compile"):
+    try:
+        # Compile flex_attention itself to avoid eager fallback warnings and
+        # unlock fused kernels on supported backends.
+        _flex_attn_fn = torch.compile(_flex_attn_fn, dynamic=False)
+        HAS_COMPILED_FLEX_ATTN = True
+    except Exception:
+        HAS_COMPILED_FLEX_ATTN = False
 
 # Block mask cache keyed by (T, window, device_str)
 _block_mask_cache: dict = {}
